@@ -1,0 +1,392 @@
+{
+  "name": "Ruleset Copilot",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ruleSet-executed",
+        "options": {
+          "responseData": "accepted"
+        }
+      },
+      "id": "22bfbcca-be5c-499d-a52c-869cfd85cdb5",
+      "name": "CAP ruleSet-executed",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        112
+      ],
+      "webhookId": "88fe7a5e-cb2a-4e53-884b-f3535087f00f"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.body.result.results.filter(r => r.value).length }}",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b7be596d-3994-456a-95f8-3a074a6e6c90",
+      "name": "Only unrecognized scans",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        224,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ \"This scan matched none of the ruleset's rules.\\n\\nScan: \" + $json.body.stringToBeInterpreted + \"\\nRuleset ID: \" + $json.body.ID + \"\\n\\nAnalyze the scan and propose exactly one new rule that would have captured it.\" }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You assist with the ruleset of a CAP application that splits barcode strings (GS1-128, GS1 DataMatrix, EAN/UPC-A, GS1 Digital Link) into named fields using regular expressions.\n\nA scan matched none of the rules in the given ruleset. Your job: identify the structure of the string and propose EXACTLY ONE new rule that would have captured it.\n\nThe tool \"CAP StringInterpreter\" talks to the application over MCP. Use `query` to see the rules the ruleset already has, and never propose one that exists there. CQL is case-sensitive; the foreign key column is spelled exactly `rulesetHeader_ID` with a lowercase r. Use this query:\n\nSELECT targetField, rule, kind FROM RulesetItems WHERE rulesetHeader_ID = '<ruleset id>'\n\nYou only need the `describe` tool if you care about the rest of the data model.\n\nConstraints the data model enforces:\n- targetField: at most 15 characters, uppercase letters, digits and underscores only, descriptive (e.g. NET_WEIGHT_KG)\n- rule: JavaScript regex, at most 40 characters, anchored with ^ and $, with EXACTLY ONE capture group around the payload\n- kind is always \"match\"; the application does not implement \"replace\"\n\nAnswer in English and strictly in the required JSON format.",
+          "maxIterations": 8
+        }
+      },
+      "id": "5dcb1ed0-6e81-4380-9ddf-a489583e35da",
+      "name": "Analyze the gap",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        512,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "3c29dc3c-5227-431c-93c6-918772a851f9",
+      "name": "DeepSeek",
+      "type": "@n8n/n8n-nodes-langchain.lmChatDeepSeek",
+      "typeVersion": 1,
+      "position": [
+        448,
+        336
+      ],
+      "credentials": {
+        "deepSeekApi": {
+          "id": "lJiWwlk9Y9uszQsa",
+          "name": "DeepSeek account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "endpointUrl": "http://host.docker.internal:4004/mcp/string-interpreter",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "e6556350-e91f-4d29-b224-3c15f9a78d47",
+      "name": "CAP StringInterpreter",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.4,
+      "position": [
+        576,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"detectedStructure\": \"GS1-128 AI 3103 - net weight in kilograms with 3 decimal places, 6 digits\",\n  \"reasoning\": \"The scan starts with 3103. The ruleset has no rule for this application identifier.\",\n  \"targetField\": \"NET_WEIGHT_KG\",\n  \"rule\": \"^3103(\\\\d{6})$\",\n  \"confidence\": \"high\"\n}"
+      },
+      "id": "31d42ea4-c363-4885-a125-395d58289034",
+      "name": "Rule proposal",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        704,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "form",
+        "formTitle": "Approve a new barcode rule",
+        "formDescription": "={{ \"Scan: \" + $(\"CAP ruleSet-executed\").first().json.body.stringToBeInterpreted + \"\\n\\nDetected as: \" + $json.output.detectedStructure + \"\\n\\nConfidence: \" + $json.output.confidence }}",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Analysis",
+              "fieldType": "textarea",
+              "defaultValue": "={{ $json.output.reasoning }}"
+            },
+            {
+              "fieldLabel": "Target field",
+              "defaultValue": "={{ $json.output.targetField }}",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Regex",
+              "defaultValue": "={{ $json.output.rule }}",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "radio",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Approve"
+                  },
+                  {
+                    "option": "Reject"
+                  }
+                ]
+              },
+              "requiredField": true
+            }
+          ]
+        },
+        "limitWaitTime": true,
+        "resumeAmount": 7,
+        "resumeUnit": "days",
+        "options": {}
+      },
+      "id": "0f4a4d9c-af72-405b-b46e-5c0924b8c1a6",
+      "name": "Request approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        912,
+        112
+      ],
+      "webhookId": "273bc9e9-d39f-4f5a-8f4d-2f4c2e10484c"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.Decision }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "Approve"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "86fbc8c0-2c34-4d6f-b971-86c2feb5a842",
+      "name": "Only when approved",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        1136,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:4004/odata/v4/string-interpreter/RulesetHeaders({{ $(\"CAP ruleSet-executed\").first().json.body.ID }})/items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Basic YWxpY2U6"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ targetField: $json[\"Target field\"], rule: $json.Regex, kind: \"match\" }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "e9541933-2dd4-4ce8-aa14-d6bcec1dd516",
+      "name": "Create rule in CAP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1360,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Ruleset Copilot\n\nCAP fires `ruleSet-executed` on **every** call of `executeRuleset`. The filter only lets through the scans that matched **no** rule - a gap in the ruleset.\n\nThe webhook acknowledges immediately (`responseMode: onReceived`). That is mandatory, not cosmetic: CAP awaits the `emit`, and the approval below can take days.",
+        "height": 256,
+        "width": 624,
+        "color": 5
+      },
+      "id": "268ea8e6-d23d-4ace-8177-e797f8e757de",
+      "name": "Sticky Note ec1fdf87",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -368,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## The agent uses CAP as an MCP tool\n\n`srv/string-interpreter-annos.cds` annotates the service with `@mcp`, so CAP serves an MCP server at `/mcp/string-interpreter` exposing `describe`, `query` and `call`.\n\nThe agent reads the ruleset's existing rules for itself instead of having them shipped in the payload. No glue code: add an action to the CAP service and the agent can use it right away.\n\n`query` is read-only - the agent cannot create anything. That is deliberate.",
+        "height": 304,
+        "width": 688,
+        "color": 4
+      },
+      "id": "16f318c8-15f9-49f2-940f-9121f9a20736",
+      "name": "Sticky Note e4cd70cb",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        336,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Approval and creation\n\nThe Wait node renders an n8n form and **parks the execution** until a human decides (up to 7 days). Target field and regex are pre-filled but editable - the domain expert can correct the proposal instead of only accepting or rejecting it.\n\nCreation happens only afterwards, and it is done by the HTTP node against the OData API, not by the model. Deterministic and auditable.",
+        "height": 256,
+        "width": 576,
+        "color": 2
+      },
+      "id": "39d9e73d-e8d2-4981-8831-9b710e50b46a",
+      "name": "Sticky Note ad677f82",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        320
+      ]
+    }
+  ],
+  "connections": {
+    "CAP ruleSet-executed": {
+      "main": [
+        [
+          {
+            "node": "Only unrecognized scans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DeepSeek": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Analyze the gap",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CAP StringInterpreter": {
+      "ai_tool": [
+        [
+          {
+            "node": "Analyze the gap",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only unrecognized scans": {
+      "main": [
+        [
+          {
+            "node": "Analyze the gap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze the gap": {
+      "main": [
+        [
+          {
+            "node": "Request approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rule proposal": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Analyze the gap",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request approval": {
+      "main": [
+        [
+          {
+            "node": "Only when approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only when approved": {
+      "main": [
+        [
+          {
+            "node": "Create rule in CAP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "binaryMode": "separate"
+  },
+  "pinData": {},
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "templateCredsSetupCompleted": true
+  }
+}

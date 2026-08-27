@@ -1,0 +1,46 @@
+{
+  "name": "cap",
+  "version": "1.0.0",
+  "type": "module",
+  "dependencies": {
+    "@cap-js/mcp": "^1.4.3",
+    "@sap/cds": "^10",
+    "cap-n8n": "^0.1.0"
+  },
+  "devDependencies": {
+    "@cap-js/sqlite": "^3",
+    "@sap/eslint-plugin-cds": "^4.2.5",
+    "eslint": "^10.9.0",
+    "httpyac": "^6.16.7"
+  },
+  "scripts": {
+    "start": "cds-serve",
+    "local": "cds watch --profile local",
+    "lint": "eslint .",
+    "test:http": "httpyac send \"test/http/*.http\" --all --env local -o short",
+    "test:http:ci": "httpyac send \"test/http/*.http\" --all --env local --junit --bail"
+  },
+  "cds": {
+    "requires": {
+      "db": {
+        "[local]": {
+          "kind": "sqlite",
+          "credentials": {
+            "url": "db/local.sqlite"
+          }
+        }
+      },
+      "n8n": {
+        "[local]": {
+          "kind": "n8n-rest",
+          "outbox": true,
+          "credentials": {
+            "baseUrl": "env:N8N_BASE_URL",
+            "apiKey": "env:N8N_API_KEY"
+          }
+        }
+      }
+    }
+  },
+  "private": true
+}

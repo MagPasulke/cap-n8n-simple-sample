@@ -1,0 +1,4 @@
+{
+  "httpyac.environmentSelectedOnStart": ["local"],
+  "httpyac.environmentShowStatusBarItem": true
+}

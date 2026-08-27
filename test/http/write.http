@@ -1,0 +1,205 @@
+# String Interpreter - Schreiboperationen
+# Voraussetzung: cds watch --profile local
+# VS Code Extension: anweber.vscode-httpyac
+#
+# Dieser Kopf darf NICHT mit ### beginnen - sonst sind die Variablen unten nur in
+# der ersten Region sichtbar und einzeln ausgefuehrte Requests brechen ab.
+#
+# Die Requests sind verkettet: erst "Create" senden, dann greifen PATCH/GET/DELETE
+# ueber {{createRuleset.ID}} auf den neuen Datensatz zu. In httpyac ist der
+# geparste Response-Body eines benannten Requests direkt unter dem Namen
+# verfuegbar - NICHT als {{name.response.body.$.ID}}, das ist REST-Client-Syntax.
+#
+# Terminal: npm run test:http
+# Die Datei raeumt hinter sich auf und endet wieder bei 5 Header / 27 Items.
+
+# {{host}} und {{auth}} kommen aus env/local.env -> Umgebung "local" muss aktiv sein.
+@svc = {{host}}/odata/v4/string-interpreter
+
+###
+# Deep Insert: Header samt Items in einem Request.
+# createdAt/createdBy werden von "managed" gesetzt, nicht mitschicken.
+# @name createRuleset
+POST {{svc}}/RulesetHeaders
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "name": "GS1-128 Outer Case Label",
+  "description": "Umkarton-Etikett: GTIN der enthaltenen Handelseinheit, Charge, MHD und Stueckzahl.",
+  "items": [
+    { "targetField": "CONTAINED_GTIN", "rule": "^02(\\d{14})$",           "kind": "match" },
+    { "targetField": "BATCH_LOT",      "rule": "^10([-./0-9A-Z]{1,20})$", "kind": "match" },
+    { "targetField": "BEST_BEFORE",    "rule": "^15(\\d{6})$",            "kind": "match" },
+    { "targetField": "CONTENT_COUNT",  "rule": "^37(\\d{1,8})$", "kind": "match" }
+  ]
+}
+
+?? status == 201
+?? js response.parsedBody.items.length == 4
+?? js response.parsedBody.createdBy == alice
+?? js response.parsedBody.modifiedBy == alice
+
+###
+# Kontrolle: liefert der neue Datensatz seine Items zurueck?
+GET {{svc}}/RulesetHeaders({{createRuleset.ID}})?$select=name&$expand=items($select=targetField,rule,kind)
+
+?? status == 200
+?? js response.parsedBody.items.length == 4
+?? body contains CONTAINED_GTIN
+
+###
+# Zwischenstand: Baseline + 1
+GET {{svc}}/RulesetHeaders/$count
+
+?? status == 200
+?? body == 6
+
+###
+# PATCH auf den Header - setzt modifiedAt/modifiedBy
+PATCH {{svc}}/RulesetHeaders({{createRuleset.ID}})
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "description": "Umkarton-Etikett nach GS1 General Specifications, Abschnitt 2.2."
+}
+
+?? status == 200
+?? body contains Abschnitt 2.2
+
+###
+# Einzelnes Item nachtraegen ueber die Navigation
+# @name addItem
+POST {{svc}}/RulesetHeaders({{createRuleset.ID}})/items
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "targetField": "SSCC",
+  "rule": "^00(\\d{18})$",
+  "kind": "match"
+}
+
+?? status == 201
+?? js response.parsedBody.targetField == SSCC
+?? js response.parsedBody.kind == match
+
+###
+# Der Header hat jetzt 5 Items
+GET {{svc}}/RulesetHeaders({{createRuleset.ID}})/items/$count
+
+?? status == 200
+?? body == 5
+
+###
+# Item aendern
+PATCH {{svc}}/RulesetItems({{addItem.ID}})
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "rule": "^00(\\d{18})$"
+}
+
+?? status == 200
+
+###
+# managed-Felder pruefen: {{auth}} steht in env/local.env, der Username landet
+# in createdBy / modifiedBy. Ohne Authorization-Header waere es "anonymous".
+GET {{svc}}/RulesetHeaders({{createRuleset.ID}})?$select=name,createdAt,createdBy,modifiedAt,modifiedBy
+
+?? status == 200
+?? js response.parsedBody.createdBy == alice
+?? js response.parsedBody.modifiedBy == alice
+
+###
+# Einzelnes Item loeschen
+DELETE {{svc}}/RulesetItems({{addItem.ID}})
+Authorization: Basic {{auth}}
+
+?? status == 204
+
+###
+# Header loeschen - Composition kaskadiert, die Items gehen mit
+DELETE {{svc}}/RulesetHeaders({{createRuleset.ID}})
+Authorization: Basic {{auth}}
+
+?? status == 204
+
+###
+# Aufraeumen verifizieren: wieder auf Baseline
+GET {{svc}}/RulesetHeaders/$count
+
+?? status == 200
+?? body == 5
+
+###
+# Auch die kaskadierten Items sind weg
+GET {{svc}}/RulesetItems/$count
+
+?? status == 200
+?? body == 27
+
+###
+# Negativtest: @mandatory not null verletzen
+POST {{svc}}/RulesetHeaders
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "name": "Ohne Description"
+}
+
+?? status == 400
+?? body contains ASSERT_MANDATORY
+?? body contains description
+
+###
+# Negativtest: TargetField ist String(15), 23 Zeichen sind zu lang
+POST {{svc}}/RulesetItems
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "rulesetHeader_ID": "a1000000-0000-4000-8000-000000000001",
+  "targetField": "VIEL_ZU_LANGER_FELDNAME",
+  "rule": "^00(\\d{18})$"
+}
+
+?? status == 400
+?? body contains ASSERT_DATA_TYPE
+
+###
+# Negativtest: kind ist @mandatory und hat keinen Default mehr
+POST {{svc}}/RulesetItems
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "rulesetHeader_ID": "a1000000-0000-4000-8000-000000000001",
+  "targetField": "SSCC",
+  "rule": "^00(\\d{18})$"
+}
+
+?? status == 400
+?? body contains ASSERT_MANDATORY
+?? body contains kind
+
+###
+# Negativtest: kind akzeptiert nur die RuleType-Enumwerte.
+# Das erfordert @assert.range am Element - ohne die Annotation nimmt CAP
+# jeden String bis String(7) an und legt den Datensatz an (HTTP 201).
+POST {{svc}}/RulesetItems
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "rulesetHeader_ID": "a1000000-0000-4000-8000-000000000001",
+  "targetField": "SSCC",
+  "rule": "^00(\\d{18})$",
+  "kind": "kaputt"
+}
+
+?? status == 400
+?? body contains ASSERT_ENUM
