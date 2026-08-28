@@ -1,22 +1,10 @@
-# String Interpreter - Leseoperationen
-# Voraussetzung: cds watch --profile local
-# VS Code Extension: anweber.vscode-httpyac
+# Read operations. Expected values follow the seed data (5 headers, 27 items).
+# Run: npm run test:http   |   single: npx httpyac send <file> --line <N> --env local
 #
-# Dieser Kopf darf NICHT mit ### beginnen: ein ### eroeffnet in httpyac eine
-# Region, die Variablen unten wuerden dann nur zu dieser einen Region gehoeren
-# und ein einzeln ausgefuehrter Request weiter unten scheitert mit
-# "svc is not defined". Als reine # -Kommentare sind sie global fuer die Datei.
-#
-# Terminal:  npm run test:http
-# Einzeln:   npx httpyac send test/http/read.http --line <N> --env local
-#
-# Die ?? -Zeilen sind Assertions. Erwartete Werte beziehen sich auf den
-# Baseline-Datenstand aus test/data/de.magpasulke-*.csv (5 Header, 27 Items).
+# This header must not start with ### - that would scope the variables below to
+# one region and single requests further down would fail.
 
-# {{host}} kommt aus env/local.env -> Umgebung "local" muss aktiv sein.
 @svc = {{host}}/odata/v4/string-interpreter
-
-# Deterministische Test-UUIDs aus test/data/de.magpasulke-*.csv
 @logistics  = a1000000-0000-4000-8000-000000000001
 @healthcare = a2000000-0000-4000-8000-000000000002
 @retail     = a3000000-0000-4000-8000-000000000003
@@ -24,7 +12,7 @@
 @normalize  = a5000000-0000-4000-8000-000000000005
 
 ###
-# Service-Dokument: welche Entity-Sets gibt es?
+# Service document
 GET {{svc}}/
 
 ?? status == 200
@@ -32,7 +20,7 @@ GET {{svc}}/
 ?? body contains RulesetItems
 
 ###
-# Metadaten (EDMX)
+# Metadata
 GET {{svc}}/$metadata
 
 ?? status == 200
@@ -40,7 +28,7 @@ GET {{svc}}/$metadata
 ?? body contains EntityType
 
 ###
-# Baseline-Zaehler
+# Baseline counts
 GET {{svc}}/RulesetHeaders/$count
 
 ?? status == 200
@@ -53,7 +41,7 @@ GET {{svc}}/RulesetItems/$count
 ?? body == 27
 
 ###
-# Alle Rulesets, nur Name
+# All rulesets, name only
 GET {{svc}}/RulesetHeaders?$select=name&$orderby=name
 
 ?? status == 200
@@ -61,23 +49,21 @@ GET {{svc}}/RulesetHeaders?$select=name&$orderby=name
 ?? js response.parsedBody.value[0].name == Barcode Normalization
 
 ###
-# Einzelner Header ueber Key.
-# ACHTUNG: ein Slash am Ende der Key-URL gibt 404. Quotes um die UUID sind optional.
+# Single header by key. A trailing slash on the key URL yields 404.
 GET {{svc}}/RulesetHeaders({{digitallink}})
 
 ?? status == 200
 ?? js response.parsedBody.name == GS1 Digital Link URI
 
 ###
-# Ohne $expand fehlen die Items - Compositions werden in OData v4 nie automatisch geliefert
+# Without $expand there are no items - OData v4 never delivers compositions implicitly
 GET {{svc}}/RulesetHeaders({{digitallink}})?$expand=items
 
 ?? status == 200
 ?? js response.parsedBody.items.length == 5
 
 ###
-# Schlanke Variante: $select auf beiden Ebenen.
-# Innerhalb der Expand-Klammern trennen SEMIKOLONS die Optionen, nicht &
+# Inside the expand brackets options are separated by SEMICOLONS, not &
 GET {{svc}}/RulesetHeaders({{digitallink}})?$select=name&$expand=items($select=targetField,rule,kind)
 
 ?? status == 200
@@ -85,7 +71,7 @@ GET {{svc}}/RulesetHeaders({{digitallink}})?$select=name&$expand=items($select=t
 ?? body contains HOST_PREFIX
 
 ###
-# Expand sortiert
+# Sorted expand
 GET {{svc}}/RulesetHeaders({{logistics}})?$select=name&$expand=items($select=targetField,rule,kind;$orderby=targetField)
 
 ?? status == 200
@@ -93,37 +79,35 @@ GET {{svc}}/RulesetHeaders({{logistics}})?$select=name&$expand=items($select=tar
 ?? js response.parsedBody.items[0].targetField == BATCH_LOT
 
 ###
-# Navigation direkt auf die Items, ohne den Header
+# Navigate straight to the items
 GET {{svc}}/RulesetHeaders({{logistics}})/items?$select=targetField,rule,kind&$count=true
 
 ?? status == 200
 ?? js response.parsedBody.value.length == 6
 
 ###
-# Alle Rulesets mit ihren Items in einem Request
+# All rulesets with their items in one request
 GET {{svc}}/RulesetHeaders?$select=name&$expand=items($select=targetField,rule,kind)
 
 ?? status == 200
 ?? js response.parsedBody.value.length == 5
 
 ###
-# GS1: alle Regeln, die eine Charge/Lot-Nummer adressieren (AI 10)
-# Kommt in Logistics, Healthcare und Digital Link vor -> 3 Treffer
+# Rules addressing a batch (AI 10) - logistics, healthcare and digital link
 GET {{svc}}/RulesetItems?$filter=targetField eq 'BATCH_LOT'&$select=targetField,rule,kind&$expand=rulesetHeader($select=name)
 
 ?? status == 200
 ?? js response.parsedBody.value.length == 3
 
 ###
-# GS1: alle GTIN-bezogenen Regeln.
-# 4 Treffer - CONTAINED_GTIN, GTIN, GTIN und UPC_TO_GTIN14 aus der Normalization
+# GTIN-related rules
 GET {{svc}}/RulesetItems?$filter=contains(targetField,'GTIN')&$select=targetField,rule,kind
 
 ?? status == 200
 ?? js response.parsedBody.value.length == 4
 
 ###
-# Nur die Replace-Regeln (sed-Syntax) aus dem Normalization-Ruleset
+# The replace rules of the normalization ruleset
 GET {{svc}}/RulesetHeaders({{normalize}})/items?$select=targetField,rule,kind&$orderby=targetField
 
 ?? status == 200
@@ -131,7 +115,7 @@ GET {{svc}}/RulesetHeaders({{normalize}})/items?$select=targetField,rule,kind&$o
 ?? body contains FNC1_SEP
 
 ###
-# Healthcare-Pflicht-AIs nach EU-FMD 2016/161
+# Healthcare AIs required by EU FMD 2016/161
 GET {{svc}}/RulesetHeaders({{healthcare}})?$select=name,description&$expand=items($select=targetField,rule,kind)
 
 ?? status == 200
@@ -146,7 +130,7 @@ GET {{svc}}/RulesetItems?$select=targetField&$top=5&$skip=10&$count=true
 ?? js response.parsedBody.value.length == 5
 
 ###
-# RuleType-Enum: die sed-Replace-Regeln stecken alle im Normalization-Ruleset
+# kind: replace
 GET {{svc}}/RulesetItems?$filter=kind eq 'replace'&$select=targetField,rule,kind
 
 ?? status == 200
@@ -154,8 +138,15 @@ GET {{svc}}/RulesetItems?$filter=kind eq 'replace'&$select=targetField,rule,kind
 ?? js response.parsedBody.value[0].kind == replace
 
 ###
-# ...und alle uebrigen sind Match-Regeln
+# kind: match
 GET {{svc}}/RulesetItems?$filter=kind eq 'match'&$count=true&$top=0
 
 ?? status == 200
-?? js response.parsedBody["@odata.count"] == 21
+?? js response.parsedBody["@odata.count"] == 15
+
+###
+# kind: find - the logistics ruleset reads concatenated element strings
+GET {{svc}}/RulesetItems?$filter=kind eq 'find'&$count=true&$top=0
+
+?? status == 200
+?? js response.parsedBody["@odata.count"] == 6

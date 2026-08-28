@@ -26,7 +26,7 @@
             "caseSensitive": true,
             "leftValue": "",
             "typeValidation": "strict",
-            "version": 1
+            "version": 3
           },
           "conditions": [
             {
@@ -35,7 +35,8 @@
                 "type": "number",
                 "operation": "equals"
               },
-              "rightValue": 0
+              "rightValue": 0,
+              "id": "1fe57de3-4841-410b-b4ae-0999c3d403c8"
             }
           ],
           "combinator": "and"
@@ -57,7 +58,7 @@
         "text": "={{ \"This scan matched none of the ruleset's rules.\\n\\nScan: \" + $json.body.stringToBeInterpreted + \"\\nRuleset ID: \" + $json.body.ID + \"\\n\\nAnalyze the scan and propose exactly one new rule that would have captured it.\" }}",
         "hasOutputParser": true,
         "options": {
-          "systemMessage": "You assist with the ruleset of a CAP application that splits barcode strings (GS1-128, GS1 DataMatrix, EAN/UPC-A, GS1 Digital Link) into named fields using regular expressions.\n\nA scan matched none of the rules in the given ruleset. Your job: identify the structure of the string and propose EXACTLY ONE new rule that would have captured it.\n\nThe tool \"CAP StringInterpreter\" talks to the application over MCP. Use `query` to see the rules the ruleset already has, and never propose one that exists there. CQL is case-sensitive; the foreign key column is spelled exactly `rulesetHeader_ID` with a lowercase r. Use this query:\n\nSELECT targetField, rule, kind FROM RulesetItems WHERE rulesetHeader_ID = '<ruleset id>'\n\nYou only need the `describe` tool if you care about the rest of the data model.\n\nConstraints the data model enforces:\n- targetField: at most 15 characters, uppercase letters, digits and underscores only, descriptive (e.g. NET_WEIGHT_KG)\n- rule: JavaScript regex, at most 40 characters, anchored with ^ and $, with EXACTLY ONE capture group around the payload\n- kind is always \"match\"; the application does not implement \"replace\"\n\nAnswer in English and strictly in the required JSON format.",
+          "systemMessage": "You assist with the ruleset of a CAP application that splits barcode strings (GS1-128, GS1 DataMatrix, EAN/UPC-A, GS1 Digital Link) into named fields using regular expressions.\n\nA scan matched none of the rules in the given ruleset. Your job: identify the structure of the string and propose EXACTLY ONE new rule that would have captured it.\n\nThe tool \"CAP StringInterpreter\" talks to the application over MCP. Use `query` to see the rules the ruleset already has, and never propose one that exists there. CQL is case-sensitive; the foreign key column is spelled exactly `rulesetHeader_ID` with a lowercase r. Use this query:\n\nSELECT targetField, rule, kind FROM RulesetItems WHERE rulesetHeader_ID = '<ruleset id>'\n\nYou only need the `describe` tool if you care about the rest of the data model.\n\nConstraints the data model enforces:\n- targetField: at most 15 characters, uppercase letters, digits and underscores only, descriptive (e.g. NET_WEIGHT_KG)\n- rule: JavaScript regex, at most 40 characters, anchored with ^ and $, with EXACTLY ONE capture group around the payload\n\nAbout `kind`, which you can see on the existing rules:\n- match: the rule must describe the ENTIRE scanned string\n- find: the anchors are stripped at runtime, so the rule is searched anywhere inside a concatenated element string\n\nWrite your rule so it works in the ruleset's existing kind. If the ruleset uses find, a FIXED-length payload is unambiguous, but a VARIABLE-length one is not: a greedy character class will swallow the application identifiers that follow it. Terminate such a rule on the FNC1 group separator or on end-of-string, exactly as the existing BATCH_LOT rule does:\n\n^10([-./0-9A-Z]{1,20})(?=\\x1D|$)$\n\nAnswer in English and strictly in the required JSON format.",
           "maxIterations": 8
         }
       },
@@ -225,7 +226,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ targetField: $json[\"Target field\"], rule: $json.Regex, kind: \"match\" }) }}",
+        "jsonBody": "={{ JSON.stringify({ targetField: $json[\"Target field\"], rule: $json.Regex, kind: \"find\" }) }}",
         "options": {
           "timeout": 10000
         }

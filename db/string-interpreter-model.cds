@@ -3,8 +3,9 @@ namespace de.magpasulke;
 using { cuid, managed } from '@sap/cds/common';
 
 type RuleType: String(7) enum {
-    match;
-    replace;
+    match;   // rule must describe the whole input
+    find;    // rule is searched inside a concatenated element string
+    replace; // not implemented
 }
 
 entity RulesetHeaders: cuid, managed {

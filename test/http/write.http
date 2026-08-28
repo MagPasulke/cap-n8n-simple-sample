@@ -1,24 +1,12 @@
-# String Interpreter - Schreiboperationen
-# Voraussetzung: cds watch --profile local
-# VS Code Extension: anweber.vscode-httpyac
+# Write operations. The requests are chained: send "Create" first, the following
+# ones reach the new record through {{createRuleset.ID}}. In httpyac a named
+# request's parsed body is available directly under its name.
 #
-# Dieser Kopf darf NICHT mit ### beginnen - sonst sind die Variablen unten nur in
-# der ersten Region sichtbar und einzeln ausgefuehrte Requests brechen ab.
-#
-# Die Requests sind verkettet: erst "Create" senden, dann greifen PATCH/GET/DELETE
-# ueber {{createRuleset.ID}} auf den neuen Datensatz zu. In httpyac ist der
-# geparste Response-Body eines benannten Requests direkt unter dem Namen
-# verfuegbar - NICHT als {{name.response.body.$.ID}}, das ist REST-Client-Syntax.
-#
-# Terminal: npm run test:http
-# Die Datei raeumt hinter sich auf und endet wieder bei 5 Header / 27 Items.
-
-# {{host}} und {{auth}} kommen aus env/local.env -> Umgebung "local" muss aktiv sein.
+# The file cleans up after itself and ends at 5 headers / 27 items again.
 @svc = {{host}}/odata/v4/string-interpreter
 
 ###
-# Deep Insert: Header samt Items in einem Request.
-# createdAt/createdBy werden von "managed" gesetzt, nicht mitschicken.
+# Deep insert. createdAt/createdBy come from "managed" - do not send them.
 # @name createRuleset
 POST {{svc}}/RulesetHeaders
 Content-Type: application/json
@@ -41,7 +29,7 @@ Authorization: Basic {{auth}}
 ?? js response.parsedBody.modifiedBy == alice
 
 ###
-# Kontrolle: liefert der neue Datensatz seine Items zurueck?
+# Does the new record return its items?
 GET {{svc}}/RulesetHeaders({{createRuleset.ID}})?$select=name&$expand=items($select=targetField,rule,kind)
 
 ?? status == 200
@@ -56,7 +44,7 @@ GET {{svc}}/RulesetHeaders/$count
 ?? body == 6
 
 ###
-# PATCH auf den Header - setzt modifiedAt/modifiedBy
+# PATCH sets modifiedAt/modifiedBy
 PATCH {{svc}}/RulesetHeaders({{createRuleset.ID}})
 Content-Type: application/json
 Authorization: Basic {{auth}}
@@ -69,7 +57,7 @@ Authorization: Basic {{auth}}
 ?? body contains Abschnitt 2.2
 
 ###
-# Einzelnes Item nachtraegen ueber die Navigation
+# Add a single item through the navigation
 # @name addItem
 POST {{svc}}/RulesetHeaders({{createRuleset.ID}})/items
 Content-Type: application/json
@@ -86,14 +74,14 @@ Authorization: Basic {{auth}}
 ?? js response.parsedBody.kind == match
 
 ###
-# Der Header hat jetzt 5 Items
+# The header now has 5 items
 GET {{svc}}/RulesetHeaders({{createRuleset.ID}})/items/$count
 
 ?? status == 200
 ?? body == 5
 
 ###
-# Item aendern
+# Change an item
 PATCH {{svc}}/RulesetItems({{addItem.ID}})
 Content-Type: application/json
 Authorization: Basic {{auth}}
@@ -105,8 +93,8 @@ Authorization: Basic {{auth}}
 ?? status == 200
 
 ###
-# managed-Felder pruefen: {{auth}} steht in env/local.env, der Username landet
-# in createdBy / modifiedBy. Ohne Authorization-Header waere es "anonymous".
+# managed fields: the user from {{auth}} lands in createdBy / modifiedBy.
+# Without an Authorization header it would be "anonymous".
 GET {{svc}}/RulesetHeaders({{createRuleset.ID}})?$select=name,createdAt,createdBy,modifiedAt,modifiedBy
 
 ?? status == 200
@@ -114,35 +102,35 @@ GET {{svc}}/RulesetHeaders({{createRuleset.ID}})?$select=name,createdAt,createdB
 ?? js response.parsedBody.modifiedBy == alice
 
 ###
-# Einzelnes Item loeschen
+# Delete a single item
 DELETE {{svc}}/RulesetItems({{addItem.ID}})
 Authorization: Basic {{auth}}
 
 ?? status == 204
 
 ###
-# Header loeschen - Composition kaskadiert, die Items gehen mit
+# Deleting the header cascades to its items
 DELETE {{svc}}/RulesetHeaders({{createRuleset.ID}})
 Authorization: Basic {{auth}}
 
 ?? status == 204
 
 ###
-# Aufraeumen verifizieren: wieder auf Baseline
+# Back to baseline
 GET {{svc}}/RulesetHeaders/$count
 
 ?? status == 200
 ?? body == 5
 
 ###
-# Auch die kaskadierten Items sind weg
+# The cascaded items are gone too
 GET {{svc}}/RulesetItems/$count
 
 ?? status == 200
 ?? body == 27
 
 ###
-# Negativtest: @mandatory not null verletzen
+# Negative: violate @mandatory not null
 POST {{svc}}/RulesetHeaders
 Content-Type: application/json
 Authorization: Basic {{auth}}
@@ -156,7 +144,7 @@ Authorization: Basic {{auth}}
 ?? body contains description
 
 ###
-# Negativtest: TargetField ist String(15), 23 Zeichen sind zu lang
+# Negative: targetField is String(15)
 POST {{svc}}/RulesetItems
 Content-Type: application/json
 Authorization: Basic {{auth}}
@@ -171,7 +159,7 @@ Authorization: Basic {{auth}}
 ?? body contains ASSERT_DATA_TYPE
 
 ###
-# Negativtest: kind ist @mandatory und hat keinen Default mehr
+# Negative: kind is @mandatory with no default
 POST {{svc}}/RulesetItems
 Content-Type: application/json
 Authorization: Basic {{auth}}
@@ -187,9 +175,8 @@ Authorization: Basic {{auth}}
 ?? body contains kind
 
 ###
-# Negativtest: kind akzeptiert nur die RuleType-Enumwerte.
-# Das erfordert @assert.range am Element - ohne die Annotation nimmt CAP
-# jeden String bis String(7) an und legt den Datensatz an (HTTP 201).
+# Negative: kind only accepts RuleType values - that needs @assert.range,
+# without it CAP would take any String(7) and create the record.
 POST {{svc}}/RulesetItems
 Content-Type: application/json
 Authorization: Basic {{auth}}

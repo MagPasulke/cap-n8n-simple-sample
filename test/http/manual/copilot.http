@@ -1,0 +1,74 @@
+# Trigger the Ruleset Copilot on purpose.
+#
+# In a subfolder because the suite glob "test/http/*.http" does not recurse:
+# every request here is a zero-hit scan, which starts an LLM call and parks an
+# execution on an approval form. That does not belong in a regression suite.
+#
+# Needs n8n running with the workflow published and a DeepSeek credential.
+# Send single requests: npx httpyac send <file> --line <N> --env local
+# The waiting execution and its form URL show up under Overview -> Executions.
+
+@svc = {{host}}/odata/v4/string-interpreter
+@logistics = a1000000-0000-4000-8000-000000000001
+
+###
+# AI 7003, expiration date and time, fixed 10 digits -> 2028-08-31 12:00.
+# Fixed length means the agent can propose a rule without a terminator.
+POST {{svc}}/RulesetHeaders({{logistics}})/StringInterpreterService.executeRuleset
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "stringToBeInterpreted": "70032808311200"
+}
+
+?? status == 200
+?? js response.parsedBody.results.filter(r => r.value).length == 0
+
+###
+# AI 3922, amount payable, variable length -> 1.99. Use this one to see whether
+# the model terminates the rule on FNC1 or end of string.
+POST {{svc}}/RulesetHeaders({{logistics}})/StringInterpreterService.executeRuleset
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "stringToBeInterpreted": "3922000199"
+}
+
+?? status == 200
+?? js response.parsedBody.results.filter(r => r.value).length == 0
+
+###
+# After approving in the form: the scan resolves and the copilot no longer runs.
+# Fails until the rule exists.
+POST {{svc}}/RulesetHeaders({{logistics}})/StringInterpreterService.executeRuleset
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "stringToBeInterpreted": "70032808311200"
+}
+
+?? status == 200
+?? js response.parsedBody.results.filter(r => r.value).length == 1
+
+###
+# What the copilot created - seeded rules carry no createdBy.
+# @name createdRules
+GET {{svc}}/RulesetHeaders({{logistics}})/items?$filter=createdBy ne null&$select=ID,targetField,rule,kind
+
+?? status == 200
+
+###
+# Clean up, so the demo stays repeatable and the suite keeps its baseline.
+DELETE {{svc}}/RulesetItems({{createdRules.value[0].ID}})
+Authorization: Basic {{auth}}
+
+?? status == 204
+
+###
+GET {{svc}}/RulesetItems/$count
+
+?? status == 200
+?? body == 27

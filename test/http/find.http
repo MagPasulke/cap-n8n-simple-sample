@@ -1,0 +1,71 @@
+# Concatenated element strings (kind "find").
+#
+# The logistics ruleset uses kind "find": the same anchored rule texts are
+# searched anywhere inside the input, so one scan of a pallet label yields all
+# its fields. Under "match" those same rules return nothing here.
+#
+# executeRuleset emits to n8n, and a scan with zero hits starts the Ruleset
+# Copilot. Every request here produces hits on purpose - see
+# test/http/manual/copilot.http to trigger the copilot deliberately.
+
+@svc = {{host}}/odata/v4/string-interpreter
+@logistics = a1000000-0000-4000-8000-000000000001
+
+###
+# Full pallet label, variable-length batch last (GS1 order without FNC1).
+#   00 SSCC, 02 GTIN, 15 best before, 37 count, 410 ship-to GLN, 10 batch
+POST {{svc}}/RulesetHeaders({{logistics}})/StringInterpreterService.executeRuleset
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "stringToBeInterpreted": "003401234500000000180204012345123456152808313700000012410401234500000110CHARGE-4711"
+}
+
+?? status == 200
+?? js response.parsedBody.results.filter(r => r.value).length == 6
+?? body contains 340123450000000018
+?? body contains 04012345123456
+?? body contains 280831
+?? body contains 00000012
+?? body contains 4012345000001
+?? body contains CHARGE-4711
+
+###
+# Same values, batch in the middle, terminated by FNC1 (\u001d). Without that
+# terminator the greedy batch rule swallows the AIs that follow and even matches
+# the "10" inside AI 410.
+POST {{svc}}/RulesetHeaders({{logistics}})/StringInterpreterService.executeRuleset
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "stringToBeInterpreted": "00340123450000000018020401234512345610CHARGE-4711\u001d1528083137000000124104012345000001"
+}
+
+?? status == 200
+?? js response.parsedBody.results.filter(r => r.value).length == 6
+?? body contains CHARGE-4711
+
+###
+# A single element string still works - "find" relaxes "match", it does not
+# replace it.
+POST {{svc}}/RulesetHeaders({{logistics}})/StringInterpreterService.executeRuleset
+Content-Type: application/json
+Authorization: Basic {{auth}}
+
+{
+  "stringToBeInterpreted": "00340123450000000018"
+}
+
+?? status == 200
+?? js response.parsedBody.results.filter(r => r.value).length == 1
+
+###
+# The anchors are still in the stored rules - the relaxation happens at runtime.
+GET {{svc}}/RulesetHeaders({{logistics}})/items?$select=targetField,rule,kind&$orderby=targetField
+
+?? status == 200
+?? js response.parsedBody.value.length == 6
+?? body contains ^00(
+?? body contains ^410(
