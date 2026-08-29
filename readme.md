@@ -42,6 +42,14 @@ cds -v
 
 **Docker**, to run n8n.
 
+**The httpyac extension**, if you want to send the requests under `test/http/`
+from VS Code: [`anweber.vscode-httpyac`](https://marketplace.visualstudio.com/items?itemName=anweber.vscode-httpyac).
+The command line equivalent comes with `npm install`, so this is optional:
+
+```sh
+npx httpyac send "test/http/*.http" --all --env local
+```
+
 **Project dependencies.**
 
 ```sh

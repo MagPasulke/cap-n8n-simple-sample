@@ -1,10 +1,6 @@
 # Trigger the Ruleset Copilot on purpose.
 #
-# In a subfolder because the suite glob "test/http/*.http" does not recurse:
-# every request here is a zero-hit scan, which starts an LLM call and parks an
-# execution on an approval form. That does not belong in a regression suite.
-#
-# Needs n8n running with the workflow published and a DeepSeek credential.
+# Needs n8n running with the workflow published and a model credential.
 # Send single requests: npx httpyac send <file> --line <N> --env local
 # The waiting execution and its form URL show up under Overview -> Executions.
 
@@ -12,11 +8,49 @@
 @logistics = a1000000-0000-4000-8000-000000000001
 
 ###
-# AI 7003, expiration date and time, fixed 10 digits -> 2028-08-31 12:00.
-# Fixed length means the agent can propose a rule without a terminator.
+# THE DEMO CASE - AI 17, expiration date, six digits -> 2028-08-31.
+#
+# A two-digit application identifier with no 17xx family, so there is nothing to
+# mis-split, and the ruleset already contains the structurally identical
+# ^15(\d{6})$ for AI 15. The agent reads that rule over MCP and reasons by
+# analogy. Expect:
+#     Target field   USE_BY_DATE
+#     Regex          ^17(\d{6})$
 POST {{svc}}/RulesetHeaders({{logistics}})/StringInterpreterService.executeRuleset
 Content-Type: application/json
-Authorization: Basic {{auth}}
+
+{
+  "stringToBeInterpreted": "17280831"
+}
+
+?? status == 200
+?? js response.parsedBody.results.filter(r => r.value).length == 0
+
+###
+# AFTER YOU APPROVED in the form: the scan resolves and the copilot no longer
+# runs for it - the filter stops the workflow in single-digit milliseconds.
+# Fails until the rule exists.
+POST {{svc}}/RulesetHeaders({{logistics}})/StringInterpreterService.executeRuleset
+Content-Type: application/json
+
+{
+  "stringToBeInterpreted": "17280831"
+}
+
+?? status == 200
+?? js response.parsedBody.results.filter(r => r.value).length == 1
+?? body contains 280831
+
+###
+# A HARDER ONE - AI 7003, expiration date and time, ten digits.
+#
+# Four-digit application identifiers are where the model slips: it read this as
+# AI 70 with the payload 032808311200 and proposed NHRN_PRODUCT_NO, at
+# "confidence": "high". The mechanics were right - it queried the ruleset, spotted
+# the find kind, terminated the variable-length payload - and the answer was
+# still wrong. Correct it in the form to ^7003(\d{10})$ before approving.
+POST {{svc}}/RulesetHeaders({{logistics}})/StringInterpreterService.executeRuleset
+Content-Type: application/json
 
 {
   "stringToBeInterpreted": "70032808311200"
@@ -26,11 +60,11 @@ Authorization: Basic {{auth}}
 ?? js response.parsedBody.results.filter(r => r.value).length == 0
 
 ###
-# AI 3922, amount payable, variable length -> 1.99. Use this one to see whether
-# the model terminates the rule on FNC1 or end of string.
+# ANOTHER HARD ONE - AI 3922, amount payable with two decimals -> 1.99.
+# Variable length, so a correct rule must terminate on FNC1 or end-of-string.
+# The model split this one as AI 392 with the payload 2000199.
 POST {{svc}}/RulesetHeaders({{logistics}})/StringInterpreterService.executeRuleset
 Content-Type: application/json
-Authorization: Basic {{auth}}
 
 {
   "stringToBeInterpreted": "3922000199"
@@ -40,18 +74,25 @@ Authorization: Basic {{auth}}
 ?? js response.parsedBody.results.filter(r => r.value).length == 0
 
 ###
-# After approving in the form: the scan resolves and the copilot no longer runs.
-# Fails until the rule exists.
-POST {{svc}}/RulesetHeaders({{logistics}})/StringInterpreterService.executeRuleset
-Content-Type: application/json
-Authorization: Basic {{auth}}
-
-{
-  "stringToBeInterpreted": "70032808311200"
-}
+# WHERE IS MY FORM? n8n has no inbox for pending approvals, and the Wait node
+# only says the URL is created at runtime. This lists every waiting execution
+# with its form URL.
+#
+# N8N_BASE_URL and N8N_API_KEY come from .env - httpyac reads it alongside
+# env/local.env.
+GET {{N8N_BASE_URL}}/api/v1/executions?status=waiting&includeData=true
+X-N8N-API-KEY: {{N8N_API_KEY}}
 
 ?? status == 200
-?? js response.parsedBody.results.filter(r => r.value).length == 1
+
+{{
+  for (const e of response.parsedBody.data) {
+    for (const runs of Object.values(e.data.resultData.runData)) {
+      const url = runs[0].metadata?.resumeFormUrl;
+      if (url) console.info(`execution ${e.id}  ${url}`);
+    }
+  }
+}}
 
 ###
 # What the copilot created - seeded rules carry no createdBy.
