@@ -80,6 +80,12 @@ Content-Type: application/json
 #
 # N8N_BASE_URL and N8N_API_KEY come from .env - httpyac reads it alongside
 # env/local.env.
+#
+# The response is large and useless; @noResponseView keeps VS Code from opening
+# it. The URLs are printed by the script below - read them in the OUTPUT panel,
+# channel "httpyac" (View -> Output). On the command line they go to stdout.
+# @title waiting approval forms
+# @noResponseView
 GET {{N8N_BASE_URL}}/api/v1/executions?status=waiting&includeData=true
 X-N8N-API-KEY: {{N8N_API_KEY}}
 
