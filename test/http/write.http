@@ -2,7 +2,7 @@
 # ones reach the new record through {{createRuleset.ID}}. In httpyac a named
 # request's parsed body is available directly under its name.
 #
-# The file cleans up after itself and ends at 5 headers / 27 items again.
+# The file cleans up after itself and ends at 1 ruleset / 6 rules again.
 @svc = {{host}}/odata/v4/string-interpreter
 
 ###
@@ -37,11 +37,11 @@ GET {{svc}}/RulesetHeaders({{createRuleset.ID}})?$select=name&$expand=items($sel
 ?? body contains CONTAINED_GTIN
 
 ###
-# Zwischenstand: Baseline + 1
+# Baseline + 1
 GET {{svc}}/RulesetHeaders/$count
 
 ?? status == 200
-?? body == 6
+?? body == 2
 
 ###
 # PATCH sets modifiedAt/modifiedBy
@@ -120,14 +120,14 @@ Authorization: Basic {{auth}}
 GET {{svc}}/RulesetHeaders/$count
 
 ?? status == 200
-?? body == 5
+?? body == 1
 
 ###
 # The cascaded items are gone too
 GET {{svc}}/RulesetItems/$count
 
 ?? status == 200
-?? body == 27
+?? body == 6
 
 ###
 # Negative: violate @mandatory not null

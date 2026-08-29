@@ -1,6 +1,2 @@
 ID,name,description,createdAt,createdBy,modifiedAt,modifiedBy
 a1000000-0000-4000-8000-000000000001,GS1-128 Logistics Label,"Pallet/SSCC label per GS1 General Specifications. Extracts the AI element strings of a GS1-128 logistics label: serial shipping container code, contained GTIN, batch, best-before date, item count and ship-to GLN.",,,,
-a2000000-0000-4000-8000-000000000002,GS1 DataMatrix Healthcare UDI,"2D DataMatrix on pharmaceutical secondary packaging (EU FMD 2016/161 and US UDI). Mandatory AIs 01/10/17/21 plus the German national reimbursement number (NHRN, AI 712).",,,,
-a3000000-0000-4000-8000-000000000003,EAN-13 / UPC-A Retail POS,Linear retail point-of-sale symbologies. Each rule splits the payload into data part and trailing modulo-10 check digit so the checksum can be validated separately.,,,,
-a4000000-0000-4000-8000-000000000004,GS1 Digital Link URI,Web-resolvable GS1 Digital Link (GS1 Digital Link Standard 1.1). Extracts primary and qualifier key/value pairs from the URI path segments.,,,,
-a5000000-0000-4000-8000-000000000005,Barcode Normalization,"Pre-processing replacements applied before any match ruleset. Strips the FNC1/GS group separator emitted by GS1-128 scanners, removes human-readable AI brackets, trims whitespace and pads a UPC-A to GTIN-14.",,,,

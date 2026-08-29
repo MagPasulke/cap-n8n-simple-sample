@@ -33,7 +33,8 @@
       "n8n": {
         "[local]": {
           "kind": "n8n-rest",
-          "outbox": true,
+          "outbox": null,
+          "outboxed": true,
           "credentials": {
             "baseUrl": "env:N8N_BASE_URL",
             "apiKey": "env:N8N_API_KEY"

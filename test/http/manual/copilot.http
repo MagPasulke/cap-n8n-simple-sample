@@ -71,4 +71,4 @@ Authorization: Basic {{auth}}
 GET {{svc}}/RulesetItems/$count
 
 ?? status == 200
-?? body == 27
+?? body == 6
